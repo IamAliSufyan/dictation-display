@@ -1,0 +1,6 @@
+{
+  "name": "dictation-display",
+  "owner": { "name": "IamAliSufyan" },
+  "description": "Dictation that shows on screen in the language you read.",
+  "plugins": [{ "name": "dictation-display", "source": "./" }]
+}
