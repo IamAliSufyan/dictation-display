@@ -28,6 +28,31 @@ your own instructions.
 script, or translated into the language you choose. It is **display only**. Claude still receives
 exactly what you dictated, so your instructions are never changed.
 
+## Examples
+
+Both examples start from the same message, dictated in Urdu. macOS dictation typed it in Hindi
+(Devanagari) script. The output is the plugin's real output from Claude Haiku.
+
+### Hindi-script dictation, shown in English
+
+![Hindi-script dictation on the left, the same message shown in clear English on the right](assets/example-en.png)
+
+> **Dictation typed:** अच्छा, तो जो लॉगिन पेज है ना, उसमें अ, जब मैं पासवर्ड ग़लत डालता हूँ तो एरर मैसेज शो ही नहीं होता, शो ही नहीं होता, तो उसको फ़िक्स कर दो और उसका एक टेस्ट भी लिख दो।
+>
+> **You see:** So the login page, when I enter a wrong password, the error message just doesn't show. It doesn't show at all. Fix it, and also write a test for it.
+
+The filler "अ" is dropped. The instruction, the bug and the request for a test are all kept.
+
+### Urdu dictated in Hindi script, shown in Urdu script
+
+![Urdu dictated in Hindi script on the left, the same message in Urdu script on the right](assets/example-ur.png)
+
+> **Dictation typed:** अच्छा, तो जो लॉगिन पेज है ना, उसमें अ, जब मैं पासवर्ड ग़लत डालता हूँ तो एरर मैसेज शो ही नहीं होता, शो ही नहीं होता, तो उसको फ़िक्स कर दो और उसका एक टेस्ट भी लिख दो।
+>
+> **You see:** اچھا، تو جو لاگ ان پیج ہے نا، اس میں جب میں غلط پاس ورڈ ڈالتا ہوں تو ایرر میسج شو ہی نہیں ہوتا۔ اسے ٹھیک کر دو اور اس کا ایک ٹیسٹ بھی لکھ دو۔
+
+In both cases Claude receives the original dictated text. Only the display changes.
+
 ## Features
 
 - **Right script:** a message already in your language but written in another script is
