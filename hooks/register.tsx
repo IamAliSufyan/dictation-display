@@ -25,7 +25,10 @@ type Lang = { name: string; native: string; scripts: Script[]; hint?: string }
 
 // One line per language: adding a language is adding a line.
 const LANGS: Record<LangCode, Lang> = {
-  en: { name: 'English', native: 'English', scripts: ['latin'] },
+  en: {
+    name: 'English', native: 'English', scripts: ['latin'],
+    hint: 'Hindi and Urdu are not English: translate them into English words. Never reply in Roman Urdu or Roman Hindi (Hindustani written in Latin letters).',
+  },
   ur: {
     name: 'Urdu', native: 'اردو', scripts: ['arabic'],
     hint: 'Urdu is often dictated in Hindi (Devanagari) script; spell it as an Urdu speaker would (e.g. मसला → مسئلہ, ज़रूरत → ضرورت).',
@@ -74,7 +77,12 @@ const dominant = (text: string): { script: Script; letters: number } => {
 // framing (system reminders, peer messages), nor long pastes, logs or summaries.
 const MAX_CHARS = 3000
 const FRAMING = /<([a-z][a-z0-9-]*)\b[^>]*>[\s\S]*?<\/\1>/gi
-const OWN_ORIGINS = new Set(['composer', 'bridge', 'sdk'])
+// Origins that are never the person's own words. Rows with `from` or `task` are skipped too.
+const OTHER_ORIGINS = new Set([
+  'task-notification', 'scheduled-trigger', 'peer', 'peer-send-message', 'projects-relay',
+  'channel', 'plugin', 'observer', 'observer-activity', 'coordinator', 'auto-continuation',
+])
+const isOwn = (kind: string) => !OTHER_ORIGINS.has(kind)
 
 /** The dictated text inside `raw`, or null: short, and mostly in a non-Latin script. */
 export const dictated = (raw: string): string | null => {
@@ -90,6 +98,19 @@ const toConvert = (raw: string, target: LangCode): string | null => {
   const text = dictated(raw)
   return text && !LANGS[target].scripts.includes(dominant(text).script) ? text : null
 }
+
+// Common Hindi/Urdu words: a reply full of them is Roman Urdu, not English.
+const HINDUSTANI = new Set(('hai hain kar karo karna raha rahi rahe tha thi mein ko ka ki ke nahi nahin aur yeh ye woh wo ' +
+  'kya bhi jo hum mujhe usko isko accha acha achha theek kuch abhi hamara hamari humare tum lagta hoga sabse jab').split(' '))
+export const isRomanHindustani = (text: string) => {
+  const words = text.toLowerCase().match(/[a-z]+/g) ?? []
+  const hits = words.filter(w => HINDUSTANI.has(w)).length
+  return hits >= 3 && hits / words.length > 0.15
+}
+
+/** A reply fit to show: not empty, not still in the source script, and English that is really English. */
+const isGood = (code: LangCode, text: string, out: string) =>
+  !!out && dominant(out).script !== dominant(text).script && !(code === 'en' && isRomanHindustani(out))
 
 const NON_LATIN = /[^\u0000-ɏ -⁯₠-⃏←-⇿─-➿︀-️\u{1F000}-\u{1FAFF}]/u
 
@@ -130,20 +151,22 @@ const convert = ($: EngineInterface, code: LangCode, text: string): Promise<stri
     const key = keyOf(code, text)
     const saved = (await $.store.get(key)) as { from: string; to: string } | undefined
     if (saved && saved.from === text) return saved.to
-    const r = await $.model.complete({
-      model: 'haiku',
-      system: systemFor(code),
-      prompt: text,
-      effort: 'low',
-      maxTokens: Math.min(8000, 256 + text.length * 3),
-      timeoutMs: 25000,
-    })
-    if (!r.isAnswered) return null
-    const out = r.text.trim()
-    // Reject a reply that came back empty or still in the source script.
-    if (!out || dominant(out).script === dominant(text).script) return null
-    await $.store.set(key, { from: text, to: out })
-    return out
+    // A second try when the first reply fails or is unfit (empty, wrong script, Roman Urdu).
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await $.model.complete({
+        model: 'haiku',
+        system: systemFor(code),
+        prompt: text,
+        effort: 'low',
+        maxTokens: Math.min(8000, 256 + text.length * 3),
+        timeoutMs: 25000,
+      })
+      const out = r.isAnswered ? r.text.trim() : ''
+      if (!isGood(code, text, out)) continue
+      await $.store.set(key, { from: text, to: out })
+      return out
+    }
+    return null
   })()
   pending.set(id, job)
   // A failed attempt may be retried on a later redraw.
@@ -176,6 +199,15 @@ export const register: Register = on => {
         if (v && typeof v.from === 'string' && dictated(v.from) !== v.from) await $.store.delete(key)
       }
       await $.store.set('purged-v1', true)
+    }
+    // One-time clean-up of English conversions that came back as Roman Urdu.
+    if (!(await $.store.get('purged-v2'))) {
+      for (const key of await $.store.keys()) {
+        if (!key.startsWith('en')) continue
+        const v = (await $.store.get(key)) as { from?: unknown; to?: unknown } | undefined
+        if (v && typeof v.to === 'string' && typeof v.from === 'string' && !isGood('en', v.from, v.to)) await $.store.delete(key)
+      }
+      await $.store.set('purged-v2', true)
     }
     return next(e)
   })
@@ -234,7 +266,7 @@ export const register: Register = on => {
 
   // Start converting as soon as you press Enter, without delaying the turn.
   on('prompt.submit', async ($, e, next) => {
-    if (e.command || e.isMeta || !OWN_ORIGINS.has(e.origin.kind)) return next(e)
+    if (e.command || e.isMeta || !isOwn(e.origin.kind)) return next(e)
     const code = await read($, lang)
     const text = toConvert(e.text, code)
     if (!text) return next(e)
@@ -246,7 +278,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     const { origin, from, task } = e.props
-    if (from || task || !OWN_ORIGINS.has(origin.kind)) return next(e)
+    if (from || task || !isOwn(origin.kind)) return next(e)
     const code = await read($, lang)
     const text = toConvert(e.props.text, code)
     if (!text) return next(e)

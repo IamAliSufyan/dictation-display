@@ -163,3 +163,42 @@ test('the row above the chat box shows the language and its picker changes it', 
     await ui.unmount()
   }
 })
+
+test('a Roman Urdu reply in English mode is rejected and asked again', async ($, on) => {
+  const rows = captureRows(on)
+  memoryStore(on)
+  const replies = ['Accha, mujhe ye kaam karna hai aur jaldi karna hai', 'Okay, I need to do this quickly']
+  let n = 0
+  on('model.complete', () => ({ value: { isAnswered: true, text: replies[n++] ?? '', usage: USAGE } }))
+  expect(await drawRow($, rows, 'अच्छा, मुझे ये काम करना है')).toBe('Okay, I need to do this quickly')
+  expect(n).toBe(2)
+})
+
+test('a failed call is tried a second time', async ($, on) => {
+  const rows = captureRows(on)
+  memoryStore(on)
+  let n = 0
+  on('model.complete', () => (n++ === 0
+    ? { value: { isAnswered: false, reason: 'timeout', usage: USAGE } }
+    : { value: { isAnswered: true, text: 'Check it', usage: USAGE } }))
+  expect(await drawRow($, rows, 'चेक करो')).toBe('Check it')
+})
+
+test('a message reloaded without an origin stamp is still converted', async ($, on) => {
+  const rows = captureRows(on)
+  memoryStore(on)
+  fakeModel(on, 'Fix this permanently')
+  expect(await drawRow($, rows, 'इसको परमानेंटली फिक्स करो', 'unclassified')).toBe('Fix this permanently')
+})
+
+test('Roman Urdu saved by an earlier version is cleared at start', async ($, on) => {
+  const saved = memoryStore(on, {
+    'en3:a:1': { from: 'अच्छा', to: 'Accha, ye kaam karna hai aur jaldi karo' },
+    'en3:b:1': { from: 'ठीक', to: 'Okay, that works now.' },
+  })
+  on('command.register', () => ({ value: undefined }))
+  on('session.start', (_, e) => e as never)
+  await $.session.start({ cwd: '/tmp' } as never)
+  expect(saved.has('en3:a:1')).toBe(false)
+  expect(saved.has('en3:b:1')).toBe(true)
+})

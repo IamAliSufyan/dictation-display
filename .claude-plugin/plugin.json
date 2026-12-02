@@ -1,6 +1,6 @@
 {
   "name": "dictation-display",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Shows your dictated messages in the language you choose (15 languages): transliterated into the right script, or translated and cleaned up. Display only: Claude still receives the original text.",
   "types": "./types/index.d.ts",
   "license": "MIT",
