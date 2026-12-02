@@ -180,7 +180,7 @@ test('a failed call is tried a second time', async ($, on) => {
   let n = 0
   on('model.complete', () => (n++ === 0
     ? { value: { isAnswered: false, reason: 'timeout', usage: USAGE } }
-    : { value: { isAnswered: true, text: 'Check it', usage: USAGE } }))
+    : { value: { isAnswered: true, text: 'Check it', usage: USAGE } }) as never)
   expect(await drawRow($, rows, 'चेक करो')).toBe('Check it')
 })
 
@@ -196,7 +196,7 @@ test('Roman Urdu saved by an earlier version is cleared at start', async ($, on)
     'en3:a:1': { from: 'अच्छा', to: 'Accha, ye kaam karna hai aur jaldi karo' },
     'en3:b:1': { from: 'ठीक', to: 'Okay, that works now.' },
   })
-  on('command.register', () => ({ value: undefined }))
+  on('command.register', () => ({ value: undefined }) as never)
   on('session.start', (_, e) => e as never)
   await $.session.start({ cwd: '/tmp' } as never)
   expect(saved.has('en3:a:1')).toBe(false)

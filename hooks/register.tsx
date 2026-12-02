@@ -301,16 +301,35 @@ export const register: Register = on => {
         </Box>
       )
     }
+    // Rows laid out here rather than by wrapping: a wrapped row of Buttons
+    // overlaps the next on the desktop, where a Button is taller than a line.
+    const close = () => update($, picking, () => false)
+    const items = [
+      ...CODES.map(c => ({
+        key: `lang-${c}`,
+        label: c === current ? `• ${LANGS[c].native}` : LANGS[c].native,
+        onPress: async () => { await choose($, c); await close() },
+      })),
+      { key: 'close', label: 'Close', onPress: close },
+    ]
+    const rows: (typeof items)[] = []
+    let row: typeof items = []
+    let used = 0
+    for (const item of items) {
+      const width = [...item.label].reduce((n, ch) => n + (/[⺀-鿿가-힯]/.test(ch) ? 2 : 1), 0) + 6
+      if (used + width > e.props.bodyColumns && row.length) { rows.push(row); row = []; used = 0 }
+      row.push(item)
+      used += width
+    }
+    rows.push(row)
     return (
-      <Box flexWrap="wrap">
-        {CODES.map(c => (
-          <Button
-            key={`lang-${c}`}
-            label={c === current ? `• ${LANGS[c].native}` : LANGS[c].native}
-            onPress={async () => { await choose($, c); await update($, picking, () => false) }}
-          />
+      <Box flexDirection="column" rowGap={1}>
+        <Text dimColor>Show my dictated messages in:</Text>
+        {rows.map((row, i) => (
+          <Box key={`row-${i}`} columnGap={1}>
+            {row.map(item => <Button key={item.key} label={item.label} onPress={item.onPress} />)}
+          </Box>
         ))}
-        <Button key="close" label="Close" onPress={() => update($, picking, () => false)} />
       </Box>
     )
   })
